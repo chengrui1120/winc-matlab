@@ -6,6 +6,12 @@ op = textArg(req,'op');
 name = textArg(req,'name','');
 if ~isempty(name), checkName(name); end
 file = textArg(req,'file','');
+if ~isempty(file) && ~ismember(op,{'save','csv'})
+    % Even whos('-file',...) and matfile indexing can call loadobj. Keep
+    % warnings from the whole file request out of the caller's lastwarn.
+    [previous,previousID] = lastwarn;
+    restore = onCleanup(@()lastwarn(previous,previousID)); %#ok<NASGU>
+end
 target = '';
 if ismember(op,{'filePaste','fileBatch'})
     [target,sourceGuard] = checkedCopy(file,textArg(req,'target','')); %#ok<NASGU>
@@ -74,8 +80,8 @@ switch op
         end
         return
     case 'duplicate'
-        lookup(whos('-file',file),name);
-        item = load(file,'-mat',name);
+        info = lookup(whos('-file',file),name);
+        item = checkedLoad(file,info);
         base = workspace();
         next = matlab.lang.makeUniqueStrings(name,{base.name},namelengthmax);
         checkName(next);
@@ -92,7 +98,7 @@ switch op
             error('Winc:Exists','未加载。工作区有同名变量 %s。',strjoin(clashes,', '))
         end
         if isempty(info), error('Winc:Empty','MAT 文件中没有变量。'); end
-        items = load(file,'-mat',info.name);
+        items = checkedLoad(file,info);
         for k = 1:numel(info)
             key = info(k).name;
             assignin('base',key,items.(key));
@@ -280,7 +286,12 @@ end
 % Bound automatic value previews, especially for files with many variables.
 small = find(small,200);
 if ~isempty(file) && ~isempty(small)
-    previews = load(file,'-mat',info(small).name);
+    try
+        previews = checkedLoad(file,info(small));
+    catch err
+        if ~strcmp(err.identifier,'Winc:UnsafeLoad'), rethrow(err); end
+        small = []; % Still show metadata, never a substituted value.
+    end
 end
 for k = 1:numel(info)
     v = info(k);
@@ -618,8 +629,40 @@ end
 function x = readVariable(file,v)
 % Older files, sparse variables and objects cannot be accessed by slice.
 checkWholeSize(v);
-item = load(file,'-mat',v.name);
+item = checkedLoad(file,v);
 x = item.(v.name);
+end
+
+function items = checkedLoad(file,info)
+% A missing nested object can become [] without any load warning. The
+% class inventory is file-wide, so only require it for containers. Plain
+% matrices in the same file can still be opened and saved independently.
+if any(ismember({info.class},{'struct','cell','table','timetable'}))
+    try
+        manifest = matlab.matfile.internal.matinfo(file);
+        classes = manifest.classlist;
+    catch
+        error('Winc:UnsafeLoad','无法核对 MAT 文件中的对象类型，已停止读取嵌套变量。')
+    end
+    for k = 1:numel(classes)
+        if exist(classes{k},'class')~=8
+            error('Winc:UnsafeLoad','缺少类 %s。请先将可信的类定义加入 MATLAB 路径，再打开嵌套变量。',classes{k})
+        end
+    end
+end
+% Check the actual load, including the fresh read at save time.
+lastwarn('','');
+items = load(file,'-mat',info.name);
+[msg,id] = lastwarn;
+if ~isempty(msg) || ~isempty(id)
+    error('Winc:UnsafeLoad','MATLAB 读取 MAT 文件时发出警告，已停止操作以避免数据丢失。%s',msg)
+end
+for k = 1:numel(info)
+    key = info(k).name;
+    if ~isfield(items,key) || ~strcmp(class(items.(key)),info(k).class)
+        error('Winc:UnsafeLoad','变量 %s 未按原类型读入，已停止操作以避免数据丢失。',key)
+    end
+end
 end
 
 function checkWholeSize(v)

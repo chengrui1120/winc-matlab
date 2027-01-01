@@ -2,15 +2,17 @@
 
 在 Winc 左侧编写 MATLAB 脚本，右上查看工作区和 MAT 文件，右下直接输入命令。脚本、选区、`%%` 分节和命令行共用一个 MATLAB 会话。图形在 MATLAB 原生窗口中打开。
 
-[下载安装包](https://github.com/chengrui1120/winc-matlab/releases/latest/download/winc-matlab-0.4.0.zip) · [使用说明](plugins/matlab/README.md) · [更新日志](plugins/matlab/CHANGELOG.md)
+[下载最新版本](https://github.com/chengrui1120/winc-matlab/releases/latest) · [使用说明](plugins/matlab/README.md) · [更新日志](plugins/matlab/CHANGELOG.md)
 
 ## 安装
 
-1. 准备 Windows、Winc 0.4.0 或更高版本，以及已授权的 MATLAB。将 64 位 Node.js 加入 PATH。推荐使用已验证的 Node.js 26.13.1 x64，表格快捷键和草稿加密依赖 `node:ffi`。
-2. 在 Winc 的 **设置 → 插件 → 添加插件** 中导入 `winc-matlab-0.4.0.zip`。文件名带 `windows-x64` 或 `windows-arm64` 的 ZIP 只含启动器，由 Winc 自动下载和校验。
+1. 准备 Windows、Winc 0.4.0 或更高版本，以及已授权的 MATLAB。将 64 位 **Node.js 26.9.0 或更高版本**加入 PATH。表格快捷键和草稿加密依赖 `node:ffi`，该模块从 [26.1.0](https://nodejs.org/en/blog/release/v26.1.0) 引入，从 [26.9.0](https://nodejs.org/en/blog/release/v26.9.0) 默认启用。
+2. 在 Winc 的 **设置 → 插件 → 添加插件** 中导入 `winc-matlab-<版本>.zip`。文件名带 `windows-x64` 或 `windows-arm64` 的 ZIP 只含启动器，由 Winc 自动下载和校验。
 3. 核对权限后启用插件。打开 [示例脚本](examples/winc_demo.m)，按 **Ctrl+Alt+F5** 运行。若未找到 MATLAB，请在插件设置中指定 `matlab.exe`。
 
 曾使用 `local.matlab` 测试版的用户，请先保存待写入的 MAT 文件并停用测试版。发布版 `cr.winc-matlab` 使用独立的设置和草稿目录。
+
+启用「中断时保留工作区」后仍显示批处理模式，可能是 Windows PowerShell 默认执行策略阻止了 `engine.ps1`。请参阅[运行与中断](plugins/matlab/README.md#运行与中断)。
 
 ## 常用操作
 
@@ -30,6 +32,7 @@
 
 ```powershell
 node --test
+matlab -wait -batch "addpath('tests'); test_missing_class"
 wp build plugins/matlab
 wp check plugins/matlab
 wp test plugins/matlab

@@ -1,12 +1,14 @@
-# MATLAB 工作台 0.4.0
+# MATLAB 工作台 0.4.1
 
 这是由社区维护的 Winc 插件，与 MathWorks 和 Winc 官方团队无隶属关系。每个 Winc 窗口启动独立的本机 MATLAB 会话。脚本、选区、分节和命令行共用工作区，已打开的 MATLAB 桌面保持独立。
 
 ## 安装与权限
 
-需要 Windows 版 Winc 0.4.0 或更高版本、PATH 中的 Node.js，以及已授权的 MATLAB。已测试环境为 **Node.js 26.13.1 x64**。Windows 表格快捷键和加密草稿恢复依赖 64 位 Node.js 的 `node:ffi`。无需安装 npm 包或 Python。
+需要 Windows 版 Winc 0.4.0 或更高版本、PATH 中的 64 位 **Node.js 26.9.0 或更高版本**，以及已授权的 MATLAB。已测试 Node.js 26.13.1 x64。无需安装 npm 包或 Python。
 
-从 [GitHub Releases](https://github.com/chengrui1120/winc-matlab/releases/latest) 下载 `winc-matlab-0.4.0.zip`，在 Winc 的 **设置 → 插件 → 添加插件** 中导入。核对权限后启用。Windows 启动器 `winc-matlab.exe` 调用本机 Node.js，插件再启动 MATLAB，访问项目内外的本地文件，并用 Winc 命令权限调用 `showPreviewSplit` 显示分栏。若找不到 MATLAB，在插件设置中指定 `matlab.exe` 的绝对路径并重启会话。
+Windows 表格快捷键和草稿加密依赖 `node:ffi`。该模块在 [Node.js 26.1.0](https://nodejs.org/en/blog/release/v26.1.0) 引入，早期版本需传入 `--experimental-ffi`，从 [26.9.0](https://nodejs.org/en/blog/release/v26.9.0) 起默认启用。插件启动器不传这个参数。模块不可用时可用 **更多** 菜单和保存图标，请及时保存，避免丢失内存中的草稿。
+
+从 [GitHub Releases](https://github.com/chengrui1120/winc-matlab/releases/latest) 下载 `winc-matlab-<版本>.zip`，在 Winc 的 **设置 → 插件 → 添加插件** 中导入。核对权限后启用。Windows 启动器 `winc-matlab.exe` 调用本机 Node.js，插件再启动 MATLAB，访问项目内外的本地文件，并用 Winc 命令权限调用 `showPreviewSplit` 显示分栏。若找不到 MATLAB，在插件设置中指定 `matlab.exe` 的绝对路径并重启会话。
 
 **只运行可信脚本，只打开可信文件。** MATLAB 代码拥有当前用户的本机权限。[查看 MAT 变量信息](https://www.mathworks.com/help/matlab/ref/whos.html) 和 [打开 FIG](https://www.mathworks.com/help/matlab/ref/openfig.html) 都可能执行文件中的代码。确认前请核对来源与路径。MAT 文件被外部修改后需重新确认。
 
@@ -24,6 +26,8 @@
 
 拖动分隔线可调整高度，双击恢复等分。点分隔线后用方向键微调，按住 Shift 加大步长，Home 和 End 移到两端。**放大** 可单看表格，**还原** 回到上下布局。自动分栏和运行时切换到脚本目录均可在设置中关闭。
 
+打开工作台或刷新工作区不会切换到项目目录。第一次执行命令时进入项目目录，运行脚本时按设置优先进入脚本目录。请先核对项目来源，MATLAB 会[优先查找当前目录里的同名函数](https://www.mathworks.com/help/matlab/matlab_prog/function-precedence-order.html)。
+
 ## 命令行
 
 - 单击命令行空白处，光标会移到最后一个 `>>` 后。直接输入，按 Enter 执行，Shift+Enter 换行。新提示符紧跟输出。查看 MAT 时，命令仍作用于工作区。报错时可点击文件和行号跳转。
@@ -36,6 +40,12 @@
 ### 运行与中断
 
 默认沿用批处理会话。在插件设置里启用 **中断时保留工作区**，下一次启动插件会话时生效。该模式通过系统 Windows PowerShell 5.1 调用本机 [MATLAB .NET Engine](https://www.mathworks.com/help/matlab/matlab_external/elements-of-a-net-engine-program.html)，用 [RunOptions](https://www.mathworks.com/help/matlab/apiref/mathworks.matlab.types.runoptions.html) 传递取消请求。它需要额外的 `powershell.exe` 启动权限。若启动失败，会在执行用户代码前显示提示并回退到批处理，不自动重试已提交的代码。
+
+**为什么会回退到批处理？** Windows 客户端在各作用域都未配置时默认使用 `Restricted`，会阻止 Engine 启动脚本 `engine.ps1`。即使使用 `RemoteSigned`，带有网络下载标记的未签名脚本也可能被拦截。可运行以下命令查看 Windows PowerShell 5.1 的生效策略和各作用域设置。插件不修改[执行策略](https://learn.microsoft.com/zh-cn/powershell/module/microsoft.powershell.core/about/about_execution_policies?view=powershell-5.1)。
+
+```powershell
+powershell.exe -NoProfile -Command "Get-ExecutionPolicy; Get-ExecutionPolicy -List"
+```
 
 运行时，Engine 模式下的停止图标用于**中断当前代码**。已完成的赋值会保留，已产生的文件等外部改动也不会自动撤销。某些外部调用可能需要等待控制权返回。空闲时或批处理执行普通代码时，停止图标用于**结束会话**，需确认，会丢失未保存的变量和图窗。鼠标悬停在会话状态上可核对运行模式。
 
@@ -54,6 +64,8 @@
 - 选 **更多 → 跳转到…** 或点切片编号，输入 `行,列,切片`，如 `1,1,2`。下标从 1 开始。第 3 维起按 MATLAB 列优先次序合并为切片号，四维及以上也能逐维输入，如 `1,1,2,3`。
 - 若只想在工作区改值，打开 MAT 顶层变量，选 **更多 → 编辑工作区副本**。重名时副本自动改名，如 `A_1`。普通载入遇到重名会停止。若文件已有暂存修改，请先保存或放弃修改。
 - v7.3 的顶层非稀疏数值、逻辑和字符数组通常可按窗口读取。需整体读取的 MAT 变量超过 128 MiB 时会停止自动预览。显式载入或创建副本前请确认内存充足。
+
+**缺少类定义时**，MATLAB 可能把对象读成 `uint32` 或空数组。若 `load` 发出警告或读入类型不符，插件会停止读取、载入和写回。检查嵌套对象时只能取得整个文件的类清单。若缺少任何类，或当前 MATLAB 无法提供清单，该文件的 `struct`、`cell`、`table` 和 `timetable` 都会暂停打开和编辑。独立的普通数值矩阵仍可编辑。请先将可信的类定义加入 MATLAB 搜索路径，再重新打开变量。
 
 **更多** 按当前位置提供 **重命名**、**导出 CSV**、**另存变量为 MAT**、**删除变量**、**另存工作区为 MAT**、**打开 FIG…** 和 **清空工作区**。管理单个变量时先打开工作区顶层变量。删除和清空需确认。另存 MAT（v7.3）和导出 CSV 均需新文件名。
 

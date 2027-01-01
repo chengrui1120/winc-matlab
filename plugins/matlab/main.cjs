@@ -33,9 +33,10 @@ const shortcuts=createShortcuts((v,id)=>{
 let seq = 0, exiting = false, dirty, buffer = Buffer.alloc(0);
 const pending = new Map(), pages = new Map();
 const state = {
-  settings:{}, vars:[], log:'', prompts:[], history:[], busy:'', root:os.homedir(),
+  settings:{}, vars:[], log:'', prompts:[], history:[], busy:'', root:os.homedir(), hasRun:false,
   engine:new Session(append, reason => {
     if (state.question) endQuestion();
+    state.hasRun = false;
     state.vars = [];
     historyByName.clear();
     state.message = state.error = state.location = null;
@@ -273,8 +274,10 @@ async function work(label,run) {
       await state.engine.start(state.settings.executable,state.settings.useEngine===true);
       if (state.engine.fallbackReason)
         append('Engine 未能启动，已切换到批处理模式。结束会话会清空工作区。\n');
-      const cwd = fs.existsSync(state.root) ? state.root : os.homedir();
-      state.vars = (await query({op:'list',cwd,nativeFigures:state.settings.nativeFigures!==false})).variables;
+      // A project folder can shadow MATLAB functions. Leave MATLAB in the
+      // bridge folder for every passive operation, including the first list.
+      state.hasRun = false;
+      state.vars = (await query({op:'list',nativeFigures:state.settings.nativeFigures!==false})).variables;
       state.busy = label;
       redraw();
     }
@@ -327,10 +330,14 @@ async function refresh(v) {
     if (v.data) await detail(v);
   } else await sync();
 }
+// File dialogs and completions should never start in the bridge folder.
+function workingFolder() {
+  return (state.hasRun && state.engine.cwd) || state.root;
+}
 // The system picker remembers unrelated folders. Offer files next to this
 // script first. Listing collects names only. Opening still requires trust.
 async function chooseData(v,ext) {
-  const folder = v.script ? path.dirname(v.script) : state.engine.cwd || state.root;
+  const folder = v.script ? path.dirname(v.script) : workingFolder();
   const suffix = '.'+ext;
   const title = '打开 '+ext.toUpperCase();
   const names = [];
@@ -428,6 +435,12 @@ async function execute(req,label) {
     const start = Date.now();
     state.executing=true;
     redraw();
+    // A script's explicit directory wins. Once the user has run code,
+    // respect their subsequent cd even if the first command failed.
+    if (!state.hasRun) {
+      if (!req.cwd) req={...req,cwd:fs.existsSync(state.root) ? state.root : os.homedir()};
+      state.hasRun=true;
+    }
     try { await query(req); }
     catch (err) {
       if (err.code!=='INTERRUPTED') throw err;
@@ -1091,7 +1104,7 @@ function canvasFrame(id,v,p) {
 }
 async function userPath(v,op,name) {
   const ext = op==='csv'?'.csv':'.mat';
-  const folder = state.engine.cwd || state.root;
+  const folder = workingFolder();
   const {value} = await ask('showInput',{title:op==='csv'?'导出 CSV · 新文件路径':'另存 MAT · 新文件路径',
     value:path.join(folder,(name || 'workspace')+ext)});
   if (!value || pages.get(v.tab)!==v) return;
@@ -1370,7 +1383,7 @@ async function receive({id,method,params:p={},result,error}) {
       return fillCommand(v,'');
     }
     if (['tab','shift+tab'].includes(p.key)) {
-      const result=complete({code:v.fields.command || '',vars:state.vars,cwd:state.engine.cwd || state.root},
+      const result=complete({code:v.fields.command || '',vars:state.vars,cwd:workingFolder()},
         v.completion,p.key==='shift+tab');
       if (result.cursor) {
         v.recall=null;

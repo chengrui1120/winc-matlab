@@ -74,9 +74,11 @@ try
     if ismember(req.op,{'run','eval'})
         setappdata(groot,'WincMatlabRunning',true);
         guard=onCleanup(@()setappdata(groot,'WincMatlabRunning',false)); %#ok<NASGU>
-    end
-    if isfield(req,'cwd') && ~isempty(req.cwd)
-        cd(req.cwd);
+        % Even an older client may attach cwd to a list request. Never let
+        % that put project files ahead of MATLAB functions during startup.
+        if isfield(req,'cwd') && ~isempty(req.cwd)
+            cd(req.cwd);
+        end
     end
     switch req.op
         case 'run'
@@ -96,7 +98,11 @@ try
 catch err
     out.ok = false;
     if strcmp(err.identifier,'Winc:Interrupted'), out.code='INTERRUPTED'; end
-    out.error = getReport(err,'extended','hyperlinks','off');
+    if strcmp(err.identifier,'Winc:UnsafeLoad')
+        out.error = err.message;
+    else
+        out.error = getReport(err,'extended','hyperlinks','off');
+    end
     for frame = err.stack'
         if ~isempty(frame.file) && ~startsWith(frame.file,[matlabroot filesep]) && ~startsWith(frame.file,[home filesep])
             out.location = struct('path',frame.file,'line',frame.line);

@@ -5,7 +5,7 @@
   "id": "cr.winc-matlab",
   "name": "MATLAB 工作台",
   "description": "左侧编写代码，右侧查看工作区、MAT 和命令行。支持运行脚本、选区与分节，使用 MATLAB 原生图窗。",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "license": "MIT",
   "winc": ">=0.4.0",
   "platforms": ["windows"],
