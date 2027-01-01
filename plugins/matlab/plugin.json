@@ -24,12 +24,12 @@
     "files": ["main.cjs", "command.cjs", "engine.ps1", "matlab/compat/input.m", "session.cjs", "views.cjs", "editor.cjs", "grid.cjs", "split.cjs", "matfile.cjs", "drafts.cjs", "sheetkeys.cjs", "desk.cjs", "recovery.cjs", "matlab/wm_session.m", "matlab/wm_data.m", "matlab/wm_values.m", "matlab/wm_figure.m", "matlab/wm_ui.m"],
     "binaries": {
       "windows-arm64": {
-        "url": "https://github.com/chengrui1120/winc-matlab/releases/download/cr.winc-matlab-v0.4.0/cr.winc-matlab-0.4.0-windows-arm64.zip",
+        "url": "https://github.com/chengrui1120/winc-matlab/releases/download/cr.winc-matlab-v0.4.1/cr.winc-matlab-0.4.1-windows-arm64.zip",
         "sha256": "9e03ecbb15b5e81446d636b7878de24de55d24be6beb68a34e448a411d3aeeed",
         "size": 818193
       },
       "windows-x64": {
-        "url": "https://github.com/chengrui1120/winc-matlab/releases/download/cr.winc-matlab-v0.4.0/cr.winc-matlab-0.4.0-windows-x64.zip",
+        "url": "https://github.com/chengrui1120/winc-matlab/releases/download/cr.winc-matlab-v0.4.1/cr.winc-matlab-0.4.1-windows-x64.zip",
         "sha256": "3cf16f5dd356ed1a8280657600416bd3a5a591051eaf00626070dd84d8df5454",
         "size": 902373
       }
