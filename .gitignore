@@ -1,0 +1,11 @@
+.winc-bin/
+node_modules/
+dist/
+*.zip
+*.exe
+*.mat
+*.fig
+*.bak
+*.log
+*.asv
+.env*
