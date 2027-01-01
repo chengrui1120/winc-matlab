@@ -163,6 +163,8 @@ test('a standalone MAT conflict allows discarding an old draft only after confir
   const snapshot=()=>flatten(render(v,state));
   assert.ok(!find(snapshot(),'gridDiscard'));
   const book=v.book={version:'old',edits:[{name:'A',text:'12'}],redo:[]};
+    state.error='文件已在外部更改，旧草稿未写入。请先核对修改。';
+    assert.equal(snapshot().filter(n=>n.text?.includes('旧草稿未写入')).length,1);
   assert.ok(find(snapshot(),'gridDiscard'),'An untrusted standalone page has no More menu');
   assert.ok(!find(snapshot(),'gridSave'));
 
@@ -176,6 +178,7 @@ test('a standalone MAT conflict allows discarding an old draft only after confir
   await click(v,'confirm');
   assert.deepEqual(writes,[0]);
   assert.ok(find(snapshot(),'trust') && !find(snapshot(),'gridDiscard'));
+    assert.ok(!snapshot().some(n=>n.text?.includes('旧草稿未写入')));
 });
 
 function openEditedMat() {
@@ -297,6 +300,47 @@ const detailState = {engine:{state:'ready',release:'mock'},vars:[A],log:'ok'};
 const preview = {page:'results',file:'fixtures/test.mat',trusted:true,width:850,height:900,
   vars:[A],offset:0,fields:{},data:{name:'T',class:'table',size:'1×2',path:'',row:1,
     columns:['Group','Score'],data:[['甲','86']],links:[['.Group','.Score']]}};
+
+test('split preview leaves room for save and keeps nested dimensions beside the selection',()=>{
+  const trail=['{4}','.sensor','.raw'];
+  const data={...preview.data,name:'C',class:'double',path:trail.join(''),size:'3×4',gridReady:true,col:1};
+  for (const width of [460,480,520]) for (const dirty of [false,true]) {
+    const file='fixtures/实验观测数据样例041.mat';
+    const book={edits:dirty?[{name:'C'}]:[]};
+    const nodes=flatten(render({...preview,width,file,book,trail,data},detailState));
+    const tab=find(nodes,'matActive');
+    assert.equal(tab.text.startsWith('● '),dirty);
+    assert.ok(Array.from(tab.text.replace(/^● /,'')).length<=10 && tab.text.endsWith('.mat'));
+    assert.ok(tab.tooltip.includes('实验观测数据样例041.mat'));
+    assert.equal(!!find(nodes,'gridSave'),dirty);
+    assert.ok(find(nodes,'more').subtle && find(nodes,'zoomMat').subtle);
+    assert.equal(find(nodes,'more').text,'更多');
+    assert.equal(find(nodes,'zoomMat').text,'放大');
+    const path=find(nodes,'breadcrumbs');
+    assert.deepEqual(path.spans.filter(x=>x.link).map(x=>x.text.trim()),['变量','C','{4}','sensor','raw']);
+    assert.equal(path.spans.at(-1).link,'crumb:3');
+    assert.match(find(nodes,'selection').text,/^3×4 double\s+\(1,1\) = 甲$/);
+  }
+});
+
+test('narrow 4D path keeps the hidden ancestor picker and dimensions',()=>{
+  const trail=['(4)','.probe','{8}'];
+  const data={...preview.data,name:'panel',class:'single',path:trail.join(''),size:'3×4×2×3',
+    slices:6,slice:6,gridReady:true,col:1};
+  const nodes=flatten(render({...preview,width:520,trail,data},detailState));
+  const links=find(nodes,'breadcrumbs').spans.map(s=>s.link).filter(Boolean);
+  assert.ok(links.includes('crumb:more') && !links.includes('crumb:1'));
+  assert.equal(links.at(-1),'crumb:3');
+  assert.ok(find(nodes,'selection').text.startsWith('3×4×2×3 single'));
+});
+
+test('starting MATLAB does not label a pending MAT read as an empty file',()=>{
+  const v={...preview,vars:[],data:null,page:'mat'};
+  const nodes=flatten(render(v,{...detailState,busy:'正在启动 MATLAB…'}));
+  assert.ok(nodes.some(x=>x.text==='正在更新变量…'));
+  assert.ok(!nodes.some(x=>x.text==='文件内没有变量'));
+  assert.ok(flatten(render(v,detailState)).some(x=>x.text==='文件内没有变量'));
+});
 
 test('nested breadcrumbs, overflow, compound table links and ancestor locations',()=>{
   const trail=['{4}','.sensor','.raw'];

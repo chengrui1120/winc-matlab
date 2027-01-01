@@ -51,8 +51,11 @@ function status(v,s) {
       text(s.busy || (v.file ? fileStatus : live ? s.vars.length+' 个变量' : '未启动'),true),
       !(v.page==='workspace' && s.question) && sessionControl(s)));
   }
-  if (s.error && (separate || v.zoom)) nodes.push({type:'text',tone:'error',text:s.error.slice(0,400)});
-  if (s.location) nodes.push(btn('jump',path.basename(s.location.path)+'  ·  第 '+s.location.line+' 行','file-code'));
+  // An unopened file has its own source or conflict card. The session's
+  // last error can belong to another tab or an already discarded draft.
+  const pendingFile=v.file && !v.trusted;
+  if (!pendingFile && s.error && (separate || v.zoom)) nodes.push({type:'text',tone:'error',text:s.error.slice(0,400)});
+  if (!pendingFile && s.location) nodes.push(btn('jump',path.basename(s.location.path)+'  ·  第 '+s.location.line+' 行','file-code'));
   if (s.message && !v.file && separate && v.page!=='fig') nodes.push(text(s.message,true));
   if (v.notice && separate) nodes.push(text(v.notice,true));
   if (v.confirm) nodes.push(box([
@@ -155,22 +158,25 @@ function records(v,head,rows,ids) {
 }
 function toolbar(v,s) {
   const file=v.file || v.savedMat?.file;
-  const small=narrow(v), live=s.engine.state==='ready';
+  // Winc gives the count a 160 px column and normal buttons a 72 px
+  // minimum. Leave room for the save button before the first edit.
+  const small=narrow(v) || !!(file && v.width && v.width<640), live=s.engine.state==='ready';
   const label=file ? path.basename(file) : '打开 MAT';
+  const chars=Array.from(label), limit=small?10:22;
   const tab=(v.book?.edits.length || (!v.file && v.savedMat?.book?.edits.length) ? '● ' : '')+
-    (label.length>22 ? label.slice(0,14)+'…'+label.slice(-6) : label);
+    (chars.length>limit ? chars.slice(0,limit-6).join('')+'…'+chars.slice(-5).join('') : label);
   const active=v.file ? 'matActive' : 'baseActive';
   const n=v.file ? v.vars.length : s.vars.length;
   const tools=[
     {...btn(v.file?'base':active,'工作区','database',!v.file),tooltip:!v.file && v.data?'返回变量列表':'工作区'},
-    {...btn(v.file?active:file?'resumeMat':'choose',tab,file?'file':'open',!!v.file),tooltip:v.file && v.data?'返回变量列表':file || label},
+    {...btn(v.file?active:file?'resumeMat':'choose',tab,file?'file':'open',!!v.file),tooltip:v.file && v.data?label+' · 返回变量列表':file || label},
     !small && text(v.file && !v.trusted ? '未读取' : n+' 个变量',true),
     v.file && v.trusted && !!v.book?.edits.length && {...compact('gridSave','保存 MAT · Ctrl+S','save'),disabled:!!s.busy},
     file && compact('choose','切换 MAT','open'),
     (!v.file || v.trusted) && {...compact('refresh',live?'刷新':'启动 MATLAB','refresh'),disabled:!!s.busy},
     v.file && v.trusted && !v.data && !v.book?.edits.length && {...compact('load','全部载入工作区','download'),disabled:!n || !!s.busy},
-    {...btn('zoomMat',v.zoom?'还原':'放大'),tooltip:v.zoom?'恢复上下布局':'放大表格'},
-    {...btn('more','更多'),tooltip:'更多操作'}
+    {...btn('zoomMat',v.zoom?'还原':'放大'),subtle:!!small,tooltip:v.zoom?'恢复上下布局':'放大表格'},
+    {...btn('more','更多'),subtle:!!small,tooltip:'更多操作'}
   ];
   return row(...tools);
 }
@@ -202,7 +208,8 @@ function list(v,s) {
       btn('more','更多')));
   }
   if (!vars.length) {
-    nodes.push(text(v.file?'文件内没有变量':'暂无变量',true));
+    const empty=v.file ? (s.error?'未能读取变量':'文件内没有变量') : '暂无变量';
+    nodes.push(text(s.busy?'正在更新变量…':empty,true));
     if (v.page==='workspace' && !v.file && !s.question) nodes.push(input(v,'command','输入 MATLAB 命令'));
     return nodes;
   }
@@ -225,18 +232,19 @@ function tableHead(v,columns) {
   const chars = Math.max(0,Math.min(limit,Math.floor((room/columns.length-18)/8)));
   return ['#',...columns.map(label=>String(label).padEnd(chars,'\u2007'))];
 }
-function breadcrumbs(v) {
+function breadcrumbs(v,meta) {
   const d=v.data, parts=[d.name,...(v.trail || [])];
   const width=v.width || (v.page==='workspace'?300:720);
   const space=width-32-(panel(v)?0:156)-(d.gridReady?0:78);
   const available=d.gridReady && space>=326 ? space/2 : space;
-  const meta=d.size+' '+d.class+(d.slices>1?'  ·  '+d.slice+'/'+d.slices:'');
   // Use Winc's UI font, the same size as the columns. Short names need a
   // wider target. A separate text node per separator would use a full column.
   const spans=[{text:'变量',link:'crumb:list'}];
   const labels=parts.map(part=>part.replace(/^\./,''));
   const last=labels.length-1;
-  const budget=Math.max(available>=350?32:24,Math.floor(available/7.1)-meta.length-6);
+  // Compact links need a little extra space for their click targets.
+  const budget=meta ? Math.max(available>=350?32:24,Math.floor(available/7.1)-meta.length-6)
+    : Math.max(25,Math.floor(available/8)-3);
   const limit=Math.max(6,Math.floor((budget-10)/2));
   const shorten=s=>Array.from(s).length>limit ? Array.from(s).slice(0,limit-1).join('')+'…' : s;
   const steps=labels.map((s,i)=>({text:s,link:'crumb:'+i,bold:i===last}));
@@ -260,18 +268,18 @@ function breadcrumbs(v) {
   }
   for (const step of steps) {
     if (step.text.length===1) step.text='\u2002'+step.text+'\u2002';
-    spans.push({text:'  ›  ',dim:true},step);
+    spans.push({text:meta?'  ›  ':' › ',dim:true},step);
   }
-  spans.push({text:'    '+meta,dim:true});
+  if (meta) spans.push({text:'    '+meta,dim:true});
   return {type:'text',id:'breadcrumbs',spans};
 }
-function selectionInfo(v) {
+function selectionInfo(v,prefix) {
   const d=v.data, {r,c,lastR,lastC}=grid.bounds(v);
   const raw=String((d.raw || d.data)[r]?.[c] ?? '');
   const tip=!v.gridEditing && r===lastR && c===lastC && raw ? ' = '+(raw.length>36?raw.slice(0,35)+'…':raw) : '';
   const address=grid.address(v);
   const coord=d.path || d.name.length>19 ? address.slice(d.name.length+(d.path || '').length) : address;
-  return {...text(coord+tip,true),id:'selection'};
+  return {...text(prefix+coord+tip,true),id:'selection'};
 }
 function sheet(v) {
   // The native field handles text composition, Backspace, paste and Tab.
@@ -285,9 +293,13 @@ function details(v) {
   const d = v.data;
   const links = [...new Set(d.links.flat().filter(Boolean))];
   const record = d.class==='struct' && d.columns.join()==='Field,Value,Size,Class' && links.length===d.data.length;
+  const meta=d.size+' '+d.class+(d.slices>1?'  ·  '+d.slice+'/'+d.slices:'');
+  // The two text columns have equal width. Keep the dimensions together
+  // beside the cell address when the nested path needs its whole column.
+  const beside=d.gridReady && d.path && panel(v) && v.width && v.width<610;
   const nodes = [
-    row(breadcrumbs(v),
-      d.gridReady && selectionInfo(v),
+    row(breadcrumbs(v,beside?'':meta),
+      d.gridReady && selectionInfo(v,beside?meta+'    ':''),
       !panel(v) && !!v.book?.edits.length && compact('gridSave','保存 MAT · Ctrl+S','save'),
       !panel(v) && compact('refresh','刷新','refresh'),
       !d.gridReady && {...btn('tsv',v.tsv?'收起':'TSV'),tooltip:'切换本页文本'},
