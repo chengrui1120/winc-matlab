@@ -925,7 +925,16 @@ while k<=numel(edits)
         end
         k = k+1;
     end
-    if writing && ~partial, save(target,'-struct','item','-append'); end
+    if writing && ~partial
+        % A nested saveobj can warn and still serialize a replacement value.
+        % Reject the private copy before the host can install it.
+        lastwarn('','');
+        save(target,'-struct','item','-append');
+        [msg,id] = lastwarn;
+        if ~isempty(msg) || ~isempty(id)
+            error('Winc:UnsafeSave','保存变量 %s 时出现警告，未替换原文件。%s',name,msg)
+        end
+    end
     clear m item
 end
 end

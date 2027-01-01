@@ -98,7 +98,7 @@ try
 catch err
     out.ok = false;
     if strcmp(err.identifier,'Winc:Interrupted'), out.code='INTERRUPTED'; end
-    if strcmp(err.identifier,'Winc:UnsafeLoad')
+    if strcmp(err.identifier,'Winc:UnsafeLoad') || strcmp(err.identifier,'Winc:UnsafeSave')
         out.error = err.message;
     else
         out.error = getReport(err,'extended','hyperlinks','off');

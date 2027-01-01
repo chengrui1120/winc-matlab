@@ -330,6 +330,12 @@ async function refresh(v) {
     if (v.data) await detail(v);
   } else await sync();
 }
+function setWorkspace(place) {
+  const folder=place?.path;
+  state.root=!place?.remote && typeof folder==='string' && path.isAbsolute(folder) ? folder : os.homedir();
+  // A notification changes the next execution's default, never MATLAB's cwd.
+  state.hasRun=false;
+}
 // File dialogs and completions should never start in the bridge folder.
 function workingFolder() {
   return (state.hasRun && state.engine.cwd) || state.root;
@@ -421,8 +427,9 @@ async function more(v) {
   if (Number.isInteger(index) && options[index] && pages.get(v.tab)===v && d===v.data && file===v.file)
     return click(v,options[index][0]);
 }
-async function execute(req,label) {
+async function execute(req,label,root=state.root) {
   await work('运行中…', async () => {
+    if (root!==state.root) throw Error('项目已切换，请在当前项目中重新运行。');
     historyByName.clear();
     for (const v of pages.values()) {
       if (!v.file && v.data && v.fields.cell) field(v,'cell','');
@@ -435,13 +442,10 @@ async function execute(req,label) {
     const start = Date.now();
     state.executing=true;
     redraw();
-    // A script's explicit directory wins. Once the user has run code,
-    // respect their subsequent cd even if the first command failed.
-    if (!state.hasRun) {
-      if (!req.cwd) req={...req,cwd:fs.existsSync(state.root) ? state.root : os.homedir()};
-      state.hasRun=true;
-    }
-    try { await query(req); }
+    const before=state.engine.cwd;
+    if (!state.hasRun && !req.cwd) req={...req,cwd:fs.existsSync(root) ? root : os.homedir()};
+    let completed=false;
+    try { await query(req); completed=true; }
     catch (err) {
       if (err.code!=='INTERRUPTED') throw err;
       state.message='已中断';
@@ -450,7 +454,12 @@ async function execute(req,label) {
     } finally {
       if (state.question) endQuestion();
       state.executing=false;
-      if (state.engine.state==='ready') await sync();
+      if (state.engine.state==='ready') {
+        // A failed or interrupted initial cd must not strand later commands
+        // in the bridge. Keep a user's own cd even if their code then threw.
+        if (root===state.root && (completed || state.engine.cwd!==before)) state.hasRun=true;
+        await sync();
+      }
     }
     const msg = '完成 · '+((Date.now()-start)/1000).toFixed(2)+' s';
     state.message = msg;
@@ -496,6 +505,7 @@ async function showPrompt() {
 async function action(p) {
   if (p.action==='command') return showPrompt();
   if (!['run','selection','section'].includes(p.action)) return;
+  const root=state.root;
   for (const v of pages.values()) if (v.gridEditing || v.applying) await finishCell(v);
   const disk = p.action==='run' && p.context?.target==='file' && p.context.path;
   const doc = disk ? null : await ask('getEditor',{text:p.action!=='run'});
@@ -509,7 +519,7 @@ async function action(p) {
     v.zoom = null;
     if (v.file && !v.gridEditing) source(v,null);
   }
-  await execute(req,req.file ? path.basename(req.file) : req.code);
+  await execute(req,req.file ? path.basename(req.file) : req.code,root);
 }
 function fillCommand(v,code,cursor=null,hint=signature(code)) {
   v.completion=cursor;
@@ -1337,13 +1347,15 @@ async function receive({id,method,params:p={},result,error}) {
       return;
     case 'winc/save': case 'winc/revert': return hostFileAction(id,v,method,p);
     case 'winc/exit': return shutdown();
-    case 'winc/initialize': case 'winc/settingsChanged': case 'winc/workspaceChanged': {
-      if (method==='winc/initialize') state.canvas=p.capabilities?.canvas?.version===1;
+    case 'winc/initialize':
+      state.canvas=p.capabilities?.canvas?.version===1;
+      setWorkspace(p.workspace);
       if (p.settings) state.settings = p.settings;
-      const folder = p.workspace?.path || p.folders?.[0]?.path;
-      if (folder && path.isAbsolute(folder)) state.root = folder;
       return;
-    }
+    case 'winc/settingsChanged':
+      if (p.settings) state.settings = p.settings;
+      return;
+    case 'winc/workspaceChanged': return setWorkspace(p);
     case 'winc/statusClicked': return showPrompt();
     case 'winc/action': return action(p);
     case 'winc/pageOpened': return create(p);

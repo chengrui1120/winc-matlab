@@ -29,6 +29,8 @@ addpath(folder);
 for k = 1:numel(files), verifySaved(files{k}); end
 warningEdits([files{1} '.warn.mat'],'-v7');
 warningEdits([files{2} '.warn.mat'],'-v7.3');
+saveWarnings([files{1} '.write.mat'],'-v7');
+saveWarnings([files{2} '.write.mat'],'-v7.3');
 hideClass(folder);
 for k = 1:numel(files)
     file = files{k};
@@ -58,8 +60,13 @@ function writeWarningClass(folder)
 fid = fopen(fullfile(folder,'WincRegressionWarningValue.m'),'wt');
 assert(fid>=0);
 cleanup = onCleanup(@()fclose(fid)); %#ok<NASGU>
-fprintf(fid,'%s\n','classdef WincRegressionWarningValue','properties','Marker = 7002','end',...
+fprintf(fid,'%s\n','classdef WincRegressionWarningValue','properties','Marker = 7002','WarnOnLoad = true','end',...
+    'methods','function obj = saveobj(obj)',...
+    'if ~obj.WarnOnLoad && isappdata(groot,''WincTestWarnOnSave'')',...
+    'warning(''WincTest:DataLoss'',''Synthetic object changed during saving.'')',...
+    'obj.Marker = 0;','end','end','end',...
     'methods (Static)','function obj = loadobj(obj)',...
+    'if ~obj.WarnOnLoad, return; end',...
     'warning(''WincTest:DataLoss'',''Synthetic object changed during loading.'')',...
     'obj.Marker = 0;','end','end','end');
 end
@@ -87,6 +94,46 @@ for state = {'off','on'}
     assert(isequal(readBytes(file),before));
 end
 fprintf('PASS %s loadobj warning, original bytes and caller warning state\n',version);
+end
+
+function saveWarnings(file,version)
+settings = warning;
+[message,id] = lastwarn;
+cleanup = onCleanup(@()restoreWarnings(settings,message,id)); %#ok<NASGU>
+wrapped = struct('payload',WincRegressionWarningValue,'data',int16(6));
+wrapped.payload.WarnOnLoad = false;
+good = int16(1);
+save(file,'wrapped','good',version);
+before = readBytes(file);
+edit = struct('name','wrapped','path','.data','text','42');
+req = edit;
+req.file = file;
+req.op = 'fileValidate';
+wm_data(req);
+assert(~isappdata(groot,'WincTestWarnOnSave'));
+setappdata(groot,'WincTestWarnOnSave',true);
+guard = onCleanup(@()rmappdata(groot,'WincTestWarnOnSave'));
+% Only the private copy may be changed. A warning must fail the whole
+% request so that the host never publishes even the earlier valid edit.
+req.target = [file '.private.mat'];
+req.op = 'filePaste';
+batch = struct('op','fileBatch','file',file,'target',req.target,...
+    'edits',{{struct('name','good','text','2'),edit}});
+for state = {'on','off'}
+    warning(state{1},'WincTest:DataLoss');
+    for action = {req,batch}
+        copyfile(file,req.target);
+        lastwarn('Earlier caller warning','WincTest:Earlier');
+        mustReject(action{1},{'Winc:UnsafeSave'});
+        assert(isequal(readBytes(file),before));
+    end
+end
+clear guard
+copyfile(file,req.target);
+wm_data(batch);
+saved = load(req.target,'-mat');
+assert(saved.wrapped.data==42 && saved.wrapped.payload.Marker==7002 && saved.good==2);
+fprintf('PASS %s saveobj warnings block replacement and a healthy retry preserves objects\n',version);
 end
 
 function restoreWarnings(settings,message,id)
@@ -203,8 +250,8 @@ safe = struct('name','good','text','23');
 mustReject(struct('op','fileBatch','file',file,'target',target,'edits',{{safe,edit}}));
 end
 
-function mustReject(req)
-expected = {'Winc:UnsafeLoad'};
+function mustReject(req,expected)
+if nargin<2, expected = {'Winc:UnsafeLoad'}; end
 if strcmp(req.op,'fileBatch'), name = req.edits{end}.name;
 elseif isfield(req,'name'), name = req.name;
 else, name = '*';
