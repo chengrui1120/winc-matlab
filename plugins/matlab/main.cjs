@@ -390,8 +390,8 @@ async function chooseFigure(v,file) {
 async function more(v) {
   const d = v.data, file=v.file;
   const options=[];
-  if (v.book?.edits.length) options.push(['gridSave','保存 MAT   Ctrl+S'],['gridUndo','撤销上次修改'],['gridDiscard','放弃全部修改']);
-  if (v.book?.redo?.length) options.push(['gridRedo','重做   Ctrl+Y']);
+  if (v.trusted && v.book?.edits.length) options.push(['gridSave','保存 MAT   Ctrl+S'],['gridUndo','撤销上次修改'],['gridDiscard','放弃全部修改']);
+  if (v.trusted && v.book?.redo?.length) options.push(['gridRedo','重做   Ctrl+Y']);
   if (d?.gridReady) {
     if (!file) {
       const h=history(d.name);
@@ -625,7 +625,7 @@ function bindBook(v) {
   v.book=book;
   if (book.version!==v.trusted) {
     v.trusted=false;
-    throw Error('文件已在外部更改。未保存的修改仍在内存中，请核对后从“更多”放弃修改。');
+    throw Error('文件已在外部更改，旧草稿未写入。请先核对修改。');
   }
 }
 function persistBook(book) {
@@ -640,6 +640,9 @@ function persistBook(book) {
 }
 function nativeDirty(v,dirty) {
   if (v.page!=='mat' || !v.boundFile) return;
+  // Winc accepts a save response only for the revision it requested. A
+  // blur during that same save is included in the batch being committed.
+  if (v.hostSave) { v.hostSave.changed=true; return; }
   v.revision=(v.revision || 0)+1;
   send('setDirty',{...address(v),version:v.revision,dirty,edits:[]});
 }
@@ -746,7 +749,12 @@ async function undoBook(v,all=false,host=false,redo=false) {
   if (book.edits.length && v.script) book.preview={script:fileKey(v.script),file:v.file};
   if (!book.edits.length) delete book.preview;
   reflectBook(book,!host);
-  if (all && (!v.trusted || stamp(v.file)!==book.version)) return source(v,v.file);
+  if (all) {
+    let current=false;
+    try { current=v.trusted && stamp(v.file)===book.version; }
+    catch { /* The file may have been moved or removed since editing. */ }
+    if (!current) return source(v,v.file);
+  }
   // A parent struct or cell can summarize edits in descendants. Its
   // original snapshot is refreshed after undo, including in other tabs.
   const affected=[];
@@ -769,8 +777,21 @@ async function hostFileAction(id,v,method,p) {
     if (!v || v.page!=='mat' || !v.file || !v.trusted || p.remote ||
         fileKey(v.file)!==fileKey(p.path) || fileKey(v.file)!==fileKey(v.boundFile) ||
         p.version!==v.revision) throw Error('请在当前 MAT 文件中保存，不支持另存覆盖。');
-    if (method==='winc/save') await queueGrid(v,()=>saveBook(v,true));
-    else await undoBook(v,true,true);
+    if (v.hostSave) throw Error('正在保存，请稍后重试。');
+    if (method==='winc/save') {
+      const pending=v.hostSave={changed:false};
+      try { await queueGrid(v,()=>saveBook(v,true)); }
+      finally {
+        v.hostSave=null;
+        if (pending.changed && v.book?.edits.length && pages.get(v.tab)===v) nativeDirty(v,true);
+      }
+    } else {
+      // Winc has confirmed a revert. Closing this page must not submit the
+      // current input again or recreate the discarded recovery record.
+      if (state.busy || v.applying || v.moving) throw Error('操作尚未完成，请稍后重试。');
+      resetDraft(v);
+      await undoBook(v,true,true);
+    }
     writeRpc({id,result:true});
   } catch (err) {
     writeRpc({id,result:false});

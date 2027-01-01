@@ -7,8 +7,8 @@
 ## 安装
 
 1. 准备 Windows、Winc 0.4.0 或更高版本，以及已授权的 MATLAB。将 64 位 **Node.js 26.9.0 或更高版本**加入 PATH。表格快捷键和草稿加密依赖 `node:ffi`，该模块从 [26.1.0](https://nodejs.org/en/blog/release/v26.1.0) 引入，从 [26.9.0](https://nodejs.org/en/blog/release/v26.9.0) 默认启用。
-2. 在 Winc 的 **设置 → 插件 → 添加插件** 中导入 `winc-matlab-<版本>.zip`。文件名带 `windows-x64` 或 `windows-arm64` 的 ZIP 只含启动器，由 Winc 自动下载和校验。
-3. 核对权限后启用插件。打开 [示例脚本](examples/winc_demo.m)，按 **Ctrl+Alt+F5** 运行。若未找到 MATLAB，请在插件设置中指定 `matlab.exe`。
+2. 修改 PATH 后重启 Winc，在 **设置 → 插件 → 添加插件** 中导入 `winc-matlab-<版本>.zip`。安装时需能访问 GitHub Releases，Winc 会自动下载并校验当前架构的启动器。带 `windows-x64` 或 `windows-arm64` 的 ZIP 只含启动器。
+3. 核对权限后启用插件。将仓库里的 [示例脚本](examples/winc_demo.m) 单独保存到本地，在编辑器打开并按 **Ctrl+Alt+F5**。命令行出现 `Winc MATLAB OK` 且工作区出现矩阵 `A` 即表示运行成功。若未找到 MATLAB，请在插件设置中指定 `matlab.exe`。
 
 曾使用 `local.matlab` 测试版的用户，请先保存待写入的 MAT 文件并停用测试版。发布版 `cr.winc-matlab` 使用独立的设置和草稿目录。
 
@@ -19,12 +19,14 @@
 | 目标 | 操作 |
 | --- | --- |
 | 运行选区或当前分节 | Ctrl+Alt+F9 或 Ctrl+Alt+F6 |
-| 浏览嵌套数据 | 单击变量或字段，双击 cell 元素。点路径中的上级返回，点当前层刷新 |
-| 连续编辑 MAT | 双击单元格输入，按 Enter 或点击别处提交。跨变量修改后按 Ctrl+S 统一写回 |
+| 浏览嵌套数据 | 单击变量或字段，双击带箭头的 cell 元素。点路径中的上级返回，点当前层刷新 |
+| 连续编辑 MAT | 双击输入，按 Enter 或点击别处暂存。选中 MAT 表格后按 Ctrl+S 统一写回，等未保存标记消失 |
 | 复制、粘贴、撤销、重做 | 拖选表格范围，使用 Ctrl+C、Ctrl+V、Ctrl+Z、Ctrl+Y |
 | 使用命令行 | 在 `>>` 后输入，Enter 执行，Shift+Enter 换行，↑ 和 ↓ 查看历史 |
 
-只打开可信的脚本、MAT 和 FIG 文件。插件通过本机回环地址与 MATLAB 通信，支持在项目目录外读写文件。请先了解[权限、备份和数据存储](plugins/matlab/README.md#数据与许可)。已在 Windows x64 验证，ARM64 启动器尚未在真机验证。
+工作区编辑立即改变 MATLAB 内存中的值，需用 **更多 → 另存工作区为 MAT** 才能存成文件。查看 MAT 时，命令行仍操作工作区。含自定义对象的文件请使用匹配的类版本，详见[工作区与 MAT](plugins/matlab/README.md#工作区与-mat)。
+
+只打开可信的脚本、MAT 和 FIG 文件。插件通过本机回环地址与 MATLAB 通信，支持在项目目录外读写文件。请先了解[权限和数据存储](plugins/matlab/README.md#数据与许可)及[写回与备份](plugins/matlab/README.md#mat-草稿写回与备份)。已在 Windows x64 验证，ARM64 启动器尚未在真机验证。
 
 ## 从源码构建
 
@@ -32,6 +34,7 @@
 
 ```powershell
 node --test
+node tests/verify-run.cjs
 matlab -wait -batch "addpath('tests'); test_missing_class"
 wp build plugins/matlab
 wp check plugins/matlab

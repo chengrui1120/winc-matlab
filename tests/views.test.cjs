@@ -132,6 +132,116 @@ test('workspace rows, FIG prompts, inline console and split panes at different w
   }
 });
 
+// Exercise the real click and file handlers without MATLAB, disk or user drafts.
+function matFixture() {
+  const main=require.resolve('../plugins/matlab/main.cjs');
+  const load=require('node:module').createRequire(main);
+  const source=require('node:fs').readFileSync(main,'utf8');
+  const start=require('node:vm').compileFunction(source+'\nreturn {click,receive,pages,state};',['require','process'],{filename:main});
+  const writes=[],replies=[],dirty=[];
+  const recovery={createRecovery:()=>({save:(file,version,edits)=>writes.push(edits.length)})};
+  let version='v1';
+  const matfile={stamp:()=>version,commit:async(file,expected,update)=>{
+    assert.equal(expected,version);
+    const result=await update('scratch.mat');
+    version='v2';
+    return {...result,version};
+  }};
+  const stdout={on(){},write(buf){
+    const msg=JSON.parse(buf.subarray(buf.indexOf('\r\n\r\n')+4));
+    if ('result' in msg) replies.push(msg.result);
+    if (msg.method==='winc/setDirty') dirty.push(msg.params);
+  }};
+  const handlers=start(id=>id==='./recovery.cjs'?recovery:id==='./matfile.cjs'?matfile:load(id),{stdin:{on(){}},stdout});
+  return {...handlers,writes,replies,dirty};
+}
+
+test('a standalone MAT conflict allows discarding an old draft only after confirmation',async()=>{
+  const state={engine:{state:'off'},vars:[]};
+  const file=require('node:path').resolve('fixtures/conflict.mat');
+  const v={page:'mat',tab:1,width:320,file,boundFile:file,trusted:false,fields:{},vars:[]};
+  const snapshot=()=>flatten(render(v,state));
+  assert.ok(!find(snapshot(),'gridDiscard'));
+  const book=v.book={version:'old',edits:[{name:'A',text:'12'}],redo:[]};
+  assert.ok(find(snapshot(),'gridDiscard'),'An untrusted standalone page has no More menu');
+  assert.ok(!find(snapshot(),'gridSave'));
+
+  const {click,writes}=matFixture();
+  await click(v,'gridDiscard');
+  assert.ok(find(snapshot(),'confirm') && find(snapshot(),'cancel'));
+  await click(v,'cancel');
+  assert.equal(book.edits.length,1);
+  assert.deepEqual(writes,[]);
+  await click(v,'gridDiscard');
+  await click(v,'confirm');
+  assert.deepEqual(writes,[0]);
+  assert.ok(find(snapshot(),'trust') && !find(snapshot(),'gridDiscard'));
+});
+
+function openEditedMat() {
+  const fixture=matFixture();
+  const {pages,state}=fixture;
+  const file=require('node:path').resolve('fixtures/test.mat');
+  const data={name:'A',class:'double',size:'2×1',row:1,col:1,slice:1,slices:1,gridReady:true,
+    data:[['2'],['3']],raw:[['2'],['3']],links:[[''],['']],columns:['1'],editable:true,totalRows:2,totalCols:1};
+  const edit={name:'A',row:1,col:1,slice:1,expectedSize:'2×1',expectedClass:'double',text:'2'};
+  const book={key:file.toLowerCase(),version:'v1',file,edits:[edit],redo:[]};
+  const page={page:'mat',tab:1};
+  const v={...page,file,boundFile:file,trusted:'v1',book,width:850,height:500,data,fields:{gridValue:'33'},
+    gridEditing:{r:1,c:0,data,file,version:'v1'},revision:1,trail:[],vars:[]};
+  pages.set(page.tab,v);
+  const requests=[];
+  state.engine={state:'ready',request:async req=>{
+    requests.push(req.op);
+    if (req.op==='list') return {variables:[{...A,size:data.size}]};
+    if (req.op==='page') return {...data,data:[['1'],['3']]};
+    return {writtenRows:1,writtenCols:1,count:req.edits?.length};
+  }};
+  return {...fixture,v,page,file,requests};
+}
+
+test('closing a reverted MAT tab cannot resurrect its unfinished cell as a draft',async()=>{
+  const {receive,writes,replies,v,page,file,requests}=openEditedMat();
+  const revert=version=>receive({id:version+1,method:'winc/revert',params:{...page,path:file,version}});
+  await revert(0);
+  assert.deepEqual(replies,[false]);
+  assert.deepEqual(writes,[]);
+  assert.ok(v.gridEditing && v.fields.gridValue==='33');
+  await revert(1);
+  assert.deepEqual(replies,[false,true]);
+  assert.deepEqual(writes,[0]);
+  await receive({method:'winc/pageClosed',params:page});
+  assert.deepEqual(writes,[0],'A confirmed discard must remain final after pageClosed');
+  assert.ok(!requests.includes('fileValidate'));
+  assert.ok(!v.gridEditing && !('gridValue' in v.fields));
+});
+
+test('a native save includes the inline edit without invalidating the host revision',async()=>{
+  const {receive,writes,replies,v,page,file,requests,dirty}=openEditedMat();
+  await receive({id:5,method:'winc/save',params:{...page,path:file,version:1}});
+  assert.deepEqual(replies,[true]);
+  assert.deepEqual(writes,[2,0]);
+  assert.ok(requests.includes('fileBatch'));
+  assert.equal(v.trusted,'v2');
+  assert.equal(v.revision,1);
+  assert.deepEqual(dirty,[],'setDirty before the reply would make Winc consider this save stale');
+});
+
+test('a rejected native save retains both edits and signals a new dirty revision',async()=>{
+  const {receive,writes,replies,v,page,file,state,dirty}=openEditedMat();
+  const request=state.engine.request;
+  state.engine.request=async req=>{
+    if (req.op==='fileBatch') throw Error('save rejected');
+    return request(req);
+  };
+  await receive({id:5,method:'winc/save',params:{...page,path:file,version:1}});
+  assert.deepEqual(replies,[false]);
+  assert.deepEqual(writes,[2]);
+  assert.deepEqual(v.book.edits.map(edit=>edit.text),['2','33']);
+  assert.equal(v.trusted,'v1');
+  assert.deepEqual(dirty.map(d=>[d.version,d.dirty]),[[2,true]]);
+});
+
 test('draft summaries track undo, redo and sorting without affecting workspace values',()=>{
   // MAT rows should reflect the current file history, never the last disk value
   // or the same-named workspace variable. Sorting must ignore the dirty dot.

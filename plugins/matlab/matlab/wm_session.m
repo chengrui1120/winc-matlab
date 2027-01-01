@@ -71,6 +71,14 @@ try
         set(groot,'DefaultFigureVisible',matlab.lang.OnOffSwitchState(req.nativeFigures));
     end
     if isfield(req,'diaryPath'), diary(req.diaryPath); end
+    if strcmp(req.op,'run')
+        assert(isfile(req.file) && endsWith(req.file,'.m','IgnoreCase',true),'找不到本地 .m 文件。');
+        % run('name.m') actually runs name.p if both files exist. Check
+        % before cd, so declining a conflict also leaves pwd untouched.
+        if isfile([req.file(1:end-1) 'p'])
+            error('Winc:ScriptConflict','同目录有同名 .p 文件，MATLAB 会优先执行它。已停止运行，请核对文件或运行选区。')
+        end
+    end
     if ismember(req.op,{'run','eval'})
         setappdata(groot,'WincMatlabRunning',true);
         guard=onCleanup(@()setappdata(groot,'WincMatlabRunning',false)); %#ok<NASGU>
@@ -82,7 +90,6 @@ try
     end
     switch req.op
         case 'run'
-            assert(isfile(req.file) && endsWith(req.file,'.m','IgnoreCase',true),'找不到本地 .m 文件。');
             cmd = sprintf('run(''%s'')',strrep(req.file,'''',''''''));
             evalin('base',cmd);
         case 'eval'
@@ -98,7 +105,7 @@ try
 catch err
     out.ok = false;
     if strcmp(err.identifier,'Winc:Interrupted'), out.code='INTERRUPTED'; end
-    if strcmp(err.identifier,'Winc:UnsafeLoad') || strcmp(err.identifier,'Winc:UnsafeSave')
+    if any(strcmp(err.identifier,{'Winc:UnsafeLoad','Winc:UnsafeSave','Winc:ScriptConflict'}))
         out.error = err.message;
     else
         out.error = getReport(err,'extended','hyperlinks','off');

@@ -6,7 +6,7 @@ op = textArg(req,'op');
 name = textArg(req,'name','');
 if ~isempty(name), checkName(name); end
 file = textArg(req,'file','');
-if ~isempty(file) && ~ismember(op,{'save','csv'})
+if ~isempty(file) && ~strcmp(op,'csv')
     % Even whos('-file',...) and matfile indexing can call loadobj. Keep
     % warnings from the whole file request out of the caller's lastwarn.
     [previous,previousID] = lastwarn;
@@ -113,7 +113,12 @@ switch op
             key = info(k).name;
             items.(key) = evalin('base',key);
         end
-        save(file,'-struct','items','-v7.3');
+        % Publish a new file only after all objects serialized cleanly. The
+        % two-argument Move refuses a destination created during the save.
+        temp = [tempname(fileparts(file)) '.mat'];
+        cleanup = onCleanup(@()System.IO.File.Delete(temp)); %#ok<NASGU>
+        checkedSave(temp,items,'-v7.3');
+        System.IO.File.Move(temp,file);
         msg = ['已保存 ' file];
     case 'rename'
         next = textArg(req,'newName');
@@ -665,6 +670,20 @@ for k = 1:numel(info)
 end
 end
 
+function checkedSave(file,items,mode)
+% A nested saveobj can warn and still serialize a replacement value.
+% Both callers write private files that must be discarded in that case.
+lastwarn('','');
+save(file,'-struct','items',mode);
+[msg,id] = lastwarn;
+if ~isempty(msg) || ~isempty(id)
+    if strcmp(mode,'-append')
+        error('Winc:UnsafeSave','保存变量 %s 时出现警告，未替换原文件。%s',strjoin(fieldnames(items),', '),msg)
+    end
+    error('Winc:UnsafeSave','另存 MAT 时出现警告，未生成目标文件。%s',msg)
+end
+end
+
 function checkWholeSize(v)
 if v.bytes>128*1024^2
     error('Winc:Large','该变量超过 128 MiB，无法分块读取。请显式加载或转换为 v7.3 数值矩阵。')
@@ -925,16 +944,7 @@ while k<=numel(edits)
         end
         k = k+1;
     end
-    if writing && ~partial
-        % A nested saveobj can warn and still serialize a replacement value.
-        % Reject the private copy before the host can install it.
-        lastwarn('','');
-        save(target,'-struct','item','-append');
-        [msg,id] = lastwarn;
-        if ~isempty(msg) || ~isempty(id)
-            error('Winc:UnsafeSave','保存变量 %s 时出现警告，未替换原文件。%s',name,msg)
-        end
-    end
+    if writing && ~partial, checkedSave(target,item,'-append'); end
     clear m item
 end
 end

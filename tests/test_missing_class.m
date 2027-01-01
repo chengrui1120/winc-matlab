@@ -31,6 +31,7 @@ warningEdits([files{1} '.warn.mat'],'-v7');
 warningEdits([files{2} '.warn.mat'],'-v7.3');
 saveWarnings([files{1} '.write.mat'],'-v7');
 saveWarnings([files{2} '.write.mat'],'-v7.3');
+saveAsWarnings(folder);
 hideClass(folder);
 for k = 1:numel(files)
     file = files{k};
@@ -134,6 +135,37 @@ wm_data(batch);
 saved = load(req.target,'-mat');
 assert(saved.wrapped.data==42 && saved.wrapped.payload.Marker==7002 && saved.good==2);
 fprintf('PASS %s saveobj warnings block replacement and a healthy retry preserves objects\n',version);
+end
+
+function saveAsWarnings(folder)
+settings = warning;
+[message,id] = lastwarn;
+cleanup = onCleanup(@()restoreWarnings(settings,message,id)); %#ok<NASGU>
+value = WincRegressionWarningValue;
+value.WarnOnLoad = false;
+assignin('base','wrapped',{uint32(8),value});
+assignin('base','otherValue',int16(9));
+workspaceGuard = onCleanup(@()evalin('base','clear wrapped otherValue')); %#ok<NASGU>
+destination = fullfile(folder,'save as');
+mkdir(destination);
+file = fullfile(destination,'written.mat');
+single = struct('op','save','file',file,'name','wrapped');
+all = rmfield(single,'name');
+setappdata(groot,'WincTestWarnOnSave',true);
+guard = onCleanup(@()rmappdata(groot,'WincTestWarnOnSave'));
+warning('off','WincTest:DataLoss');
+lastwarn('Earlier caller warning','WincTest:Earlier');
+mustReject(single,{'Winc:UnsafeSave'});
+mustReject(all,{'Winc:UnsafeSave'});
+assert(isempty(dir(fullfile(destination,'*.mat'))),'A failed save exposed a partial file.');
+clear guard
+wm_data(all);
+before = readBytes(file);
+saved = load(file,'-mat');
+assert(saved.wrapped{2}.Marker==7002 && isequal(saved.otherValue,int16(9)));
+mustReject(single,{'Winc:Exists'});
+assert(isequal(readBytes(file),before));
+disp('PASS save-as rejects warnings for a single variable or workspace, retries and refuses overwrite');
 end
 
 function restoreWarnings(settings,message,id)

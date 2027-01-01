@@ -36,6 +36,11 @@ function codeBlocks(value) {
 }
 
 const panel = v => ['results','lab'].includes(v.page);
+function sessionControl(s) {
+  if (s.question) return compact('interrupt','取消输入','stop');
+  if (s.executing && s.engine.mode==='engine') return compact('interrupt','中断，保留工作区','stop');
+  return (s.busy || s.engine.state==='ready') && compact('stop','结束 MATLAB 会话','stop');
+}
 function status(v,s) {
   const nodes = [];
   const separate = !panel(v) && v.page!=='console';
@@ -44,7 +49,7 @@ function status(v,s) {
     const live=s.engine.state==='ready';
     nodes.push(row(!narrow(v) && title(v.file ? path.basename(v.file) : '工作区'),
       text(s.busy || (v.file ? fileStatus : live ? s.vars.length+' 个变量' : '未启动'),true),
-      (live || s.busy) && compact('stop','结束会话','stop')));
+      !(v.page==='workspace' && s.question) && sessionControl(s)));
   }
   if (s.error && (separate || v.zoom)) nodes.push({type:'text',tone:'error',text:s.error.slice(0,400)});
   if (s.location) nodes.push(btn('jump',path.basename(s.location.path)+'  ·  第 '+s.location.line+' 行','file-code'));
@@ -80,15 +85,13 @@ function terminal(v,s) {
   const small = narrow(v), live=s.engine.state==='ready';
   const waiting=s.question;
   const hint=!s.busy && v.commandHint;
-  const interrupt=waiting || s.executing && s.engine.mode==='engine';
   const label = waiting ? '等待输入' : s.busy || hint || (s.error ? '执行出错' : s.message || (live ? '就绪' : '未启动'));
   const tools = row(
     {type:'text',spans:[{text:'命令行',bold:true},...(!small && v.file ? ['   ·   工作区'] : [])]},
     (s.busy || !small) && {...text(label,true),id:s.busy?'running':hint?'commandHint':'sessionState'},
     !waiting && (small ? compact('history','命令历史','history') : btn('history','历史','history')),
     small ? compact('erase','清屏','clean') : btn('erase','清屏','clean'),
-    interrupt ? compact('interrupt',waiting?'取消输入':'中断，保留工作区','stop') :
-      (s.busy || live) && compact('stop','结束 MATLAB 会话','stop'));
+    sessionControl(s));
   const command = input(v,'command','',{
     label:waiting ? (waiting.prompt || '?').slice(0,70) : '>>',multiline:true,minLines:1,submit:'enter',
     tooltip:waiting ? (waiting.prompt || 'Enter 确认，Esc 取消') : 'Enter 执行，Shift+Enter 换行，Tab 补全，↑ ↓ 历史',
@@ -162,7 +165,7 @@ function toolbar(v,s) {
     {...btn(v.file?'base':active,'工作区','database',!v.file),tooltip:!v.file && v.data?'返回变量列表':'工作区'},
     {...btn(v.file?active:file?'resumeMat':'choose',tab,file?'file':'open',!!v.file),tooltip:v.file && v.data?'返回变量列表':file || label},
     !small && text(v.file && !v.trusted ? '未读取' : n+' 个变量',true),
-    v.file && !!v.book?.edits.length && {...compact('gridSave','保存 MAT · Ctrl+S','save'),disabled:!!s.busy},
+    v.file && v.trusted && !!v.book?.edits.length && {...compact('gridSave','保存 MAT · Ctrl+S','save'),disabled:!!s.busy},
     file && compact('choose','切换 MAT','open'),
     (!v.file || v.trusted) && {...compact('refresh',live?'刷新':'启动 MATLAB','refresh'),disabled:!!s.busy},
     v.file && v.trusted && !v.data && !v.book?.edits.length && {...compact('load','全部载入工作区','download'),disabled:!n || !!s.busy},
@@ -338,6 +341,10 @@ function dataView(v,s,nodes) {
   }
   if (v.file) {
     if (!panel(v) && v.page!=='mat') nodes.push(btn('base','返回工作区'));
+    if (!v.trusted && v.book?.edits.length) return [...nodes,box([
+      text(v.file,true),text('文件已在外部更改，旧草稿未写入。放弃后可重新打开文件。'),
+      !v.confirm && btn('gridDiscard','放弃旧草稿',null,false,!!s.busy)
+    ],{style:'card'})];
     if (!v.trusted) return [...nodes,box([
       text(v.file,true),text('读取 MAT 可能执行代码，请确认文件来源。'),
       btn('trust','信任并查看变量','database',true,!!s.busy)
