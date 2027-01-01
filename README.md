@@ -10,7 +10,7 @@
 2. 在 Winc 的 **设置 → 插件 → 添加插件** 中导入 `winc-matlab-0.4.0.zip`。文件名带 `windows-x64` 或 `windows-arm64` 的 ZIP 只含启动器，由 Winc 自动下载和校验。
 3. 核对权限后启用插件。打开 [示例脚本](examples/winc_demo.m)，按 **Ctrl+Alt+F5** 运行。若未找到 MATLAB，请在插件设置中指定 `matlab.exe`。
 
-曾使用 `local.matlab` 测试版的用户，请先保存待写入的 MAT 文件并停用测试版。发布版 `chengrui1120.matlab` 使用独立的设置和草稿目录。
+曾使用 `local.matlab` 测试版的用户，请先保存待写入的 MAT 文件并停用测试版。发布版 `cr.winc-matlab` 使用独立的设置和草稿目录。
 
 ## 常用操作
 

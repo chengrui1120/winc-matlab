@@ -2,7 +2,7 @@
   "$schema": "https://winc.si/schema/plugin.schema.json",
   "manifestVersion": 1,
   "type": "code",
-  "id": "chengrui1120.matlab",
+  "id": "cr.winc-matlab",
   "name": "MATLAB 工作台",
   "description": "左侧编写代码，右侧查看工作区、MAT 和命令行。支持运行脚本、选区与分节，使用 MATLAB 原生图窗。",
   "version": "0.4.0",
@@ -41,25 +41,25 @@
       {"id": "results", "title": "MATLAB 结果", "icon": "winc:layers", "where": "preview", "preview": {"patterns": ["*.m"]}}
     ],
     "buttons": [
-      {"command": "main:chengrui1120.matlab.run", "where": "toolbar", "title": "运行 .m", "icon": "winc:run", "when": {"extensions": ["m"], "remote": false}},
-      {"command": "main:chengrui1120.matlab.selection", "where": "toolbar", "title": "运行选区", "icon": "winc:code", "when": {"extensions": ["m"], "remote": false}},
-      {"command": "main:chengrui1120.matlab.section", "where": "toolbar", "title": "运行分节", "icon": "winc:script", "when": {"extensions": ["m"], "remote": false}},
-      {"command": "main:chengrui1120.matlab.command", "where": "toolbar", "title": "命令行", "icon": "winc:terminal", "when": {"extensions": ["m"], "remote": false}},
-      {"command": "page:chengrui1120.matlab.results", "where": "tabBar", "title": "并排显示工作区和命令行", "icon": "winc:layers", "when": {"extensions": ["m"], "remote": false}},
-      {"command": "page:chengrui1120.matlab.lab", "where": "statusBar", "title": "MATLAB 工作台", "icon": "winc:database", "when": {"remote": false}}
+      {"command": "main:cr.winc-matlab.run", "where": "toolbar", "title": "运行 .m", "icon": "winc:run", "when": {"extensions": ["m"], "remote": false}},
+      {"command": "main:cr.winc-matlab.selection", "where": "toolbar", "title": "运行选区", "icon": "winc:code", "when": {"extensions": ["m"], "remote": false}},
+      {"command": "main:cr.winc-matlab.section", "where": "toolbar", "title": "运行分节", "icon": "winc:script", "when": {"extensions": ["m"], "remote": false}},
+      {"command": "main:cr.winc-matlab.command", "where": "toolbar", "title": "命令行", "icon": "winc:terminal", "when": {"extensions": ["m"], "remote": false}},
+      {"command": "page:cr.winc-matlab.results", "where": "tabBar", "title": "并排显示工作区和命令行", "icon": "winc:layers", "when": {"extensions": ["m"], "remote": false}},
+      {"command": "page:cr.winc-matlab.lab", "where": "statusBar", "title": "MATLAB 工作台", "icon": "winc:database", "when": {"remote": false}}
     ],
     "menus": [
-      {"command":"main:chengrui1120.matlab.run","title":"MATLAB · 运行文件","where":["editor","file","tab"],"when":{"extensions":["m"],"remote":false}},
-      {"command":"main:chengrui1120.matlab.selection","title":"MATLAB · 运行选区","where":["selection"],"when":{"extensions":["m"],"remote":false}},
-      {"command":"main:chengrui1120.matlab.section","title":"MATLAB · 运行当前分节","where":["editor"],"when":{"extensions":["m"],"remote":false}},
-      {"command":"page:chengrui1120.matlab.lab","title":"MATLAB 工作台","where":["project"]}
+      {"command":"main:cr.winc-matlab.run","title":"MATLAB · 运行文件","where":["editor","file","tab"],"when":{"extensions":["m"],"remote":false}},
+      {"command":"main:cr.winc-matlab.selection","title":"MATLAB · 运行选区","where":["selection"],"when":{"extensions":["m"],"remote":false}},
+      {"command":"main:cr.winc-matlab.section","title":"MATLAB · 运行当前分节","where":["editor"],"when":{"extensions":["m"],"remote":false}},
+      {"command":"page:cr.winc-matlab.lab","title":"MATLAB 工作台","where":["project"]}
     ],
     "keybindings": [
-      {"command":"main:chengrui1120.matlab.run","key":"ctrl+alt+f5","when":{"extensions":["m"],"remote":false}},
-      {"command":"main:chengrui1120.matlab.selection","key":"ctrl+alt+f9","when":{"extensions":["m"],"remote":false}},
-      {"command":"main:chengrui1120.matlab.section","key":"ctrl+alt+f6","when":{"extensions":["m"],"remote":false}},
-      {"command":"page:chengrui1120.matlab.lab","key":"ctrl+alt+m","when":{"remote":false}},
-      {"command":"page:chengrui1120.matlab.lab","key":"ctrl+alt+f8","when":{"remote":false}}
+      {"command":"main:cr.winc-matlab.run","key":"ctrl+alt+f5","when":{"extensions":["m"],"remote":false}},
+      {"command":"main:cr.winc-matlab.selection","key":"ctrl+alt+f9","when":{"extensions":["m"],"remote":false}},
+      {"command":"main:cr.winc-matlab.section","key":"ctrl+alt+f6","when":{"extensions":["m"],"remote":false}},
+      {"command":"page:cr.winc-matlab.lab","key":"ctrl+alt+m","when":{"remote":false}},
+      {"command":"page:cr.winc-matlab.lab","key":"ctrl+alt+f8","when":{"remote":false}}
     ]
   }
 }

@@ -9,7 +9,7 @@ const {stage} = require('./drafts.cjs');
 const MAX_BYTES = 64*1024*1024;
 const hash = value=>createHash('sha256').update(value).digest('hex');
 const defaults = ()=>path.join(process.env.LOCALAPPDATA || path.join(os.homedir(),'AppData','Local'),
-  'Winc','chengrui1120.matlab','recovery');
+  'Winc','cr.winc-matlab','recovery');
 
 // Current-user DPAPI, with prompts disabled. Never write plaintext when
 // the native library is unavailable. Load only when there is data to seal/open.

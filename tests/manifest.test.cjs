@@ -8,7 +8,7 @@ const root = path.dirname(require.resolve('../plugins/matlab/plugin.json'));
 const {pages, buttons, menus, keybindings, settings} = manifest.contributes;
 
 test('plugin identity and command references agree across all entry points',()=>{
-  assert.equal(manifest.id,'chengrui1120.matlab');
+  assert.equal(manifest.id,'cr.winc-matlab');
   assert.ok(manifest.permissions.includes('commands'));
   for (const {command} of [...buttons,...menus,...keybindings]) {
     const [kind,target] = command.split(':');
