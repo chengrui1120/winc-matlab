@@ -12,7 +12,7 @@ jobs:
   release:
     if: >-
       github.repository == 'chengrui1120/winc-matlab' && github.ref == 'refs/heads/main' &&
-      (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Release cr.winc-matlab 0.4.0')
+      (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Release cr.winc-matlab 0.4.1')
     runs-on: windows-2025
     timeout-minutes: 15
     permissions:
@@ -32,8 +32,8 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'main moved' }
-          if (git tag -l cr.winc-matlab-v0.4.0) { throw 'Release tag already exists' }
-          git diff --exit-code 06870a914ba0da5946d8acdb69f8c9c12a804d34 HEAD -- plugins/matlab
+          if (git tag -l cr.winc-matlab-v0.4.1) { throw 'Release tag already exists' }
+          git diff --exit-code 0a53fa73d02eb01f2fc2c73dd43f3bf1efafc329 HEAD -- plugins/matlab
           if ($LASTEXITCODE) { throw 'Plugin changed since the build' }
           $zip = "$env:RUNNER_TEMP\winc.zip"
           Invoke-WebRequest 'https://github.com/DEEIX-AI/Winc/releases/download/v0.4.0/Winc-0.4.0-windows-x64-portable.zip' -OutFile $zip
@@ -54,15 +54,15 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $dir = "$env:RUNNER_TEMP\binaries"
-          gh run download 53116336496 -n windows-launchers -D $dir
+          gh run download 53155843500 -n windows-launchers -D $dir
           if ($LASTEXITCODE) { throw 'Missing build' }
           if ((Get-FileHash "$dir\windows-x64.exe").Hash -ne '34c178338973dc9068b290c88b97dbfb3f30c1bec1d6a2e33101a1137fbccfe6') { throw 'x64 checksum' }
           if ((Get-FileHash "$dir\windows-arm64.exe").Hash -ne 'b533be1a9eea2dc8e2a7021927035a550dd08a45bec2d5f7980ae5f29b6a8f5d') { throw 'ARM64 checksum' }
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          & $env:WP release plugins/matlab --version 0.4.0 --artifacts $dir --winc $env:WINC --yes
+          & $env:WP release plugins/matlab --version 0.4.1 --artifacts $dir --winc $env:WINC --yes
           if ($LASTEXITCODE) { throw 'wp release failed' }
-          $zip = "$env:RUNNER_TEMP\winc-matlab-0.4.0.zip"
+          $zip = "$env:RUNNER_TEMP\winc-matlab-0.4.1.zip"
           & $env:WINC plugin pack plugins/matlab -o $zip | Out-String
           if ($LASTEXITCODE) { throw 'Winc packaging failed' }
-          gh release upload cr.winc-matlab-v0.4.0 $zip
+          gh release upload cr.winc-matlab-v0.4.1 $zip
