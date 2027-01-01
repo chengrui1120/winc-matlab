@@ -1,0 +1,68 @@
+name: Package Winc release
+
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/release.yml]
+  workflow_dispatch:
+
+# Only an explicit release request on main may push the manifest and release tag.
+permissions: {}
+jobs:
+  release:
+    if: >-
+      github.repository == 'chengrui1120/winc-matlab' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Release cr.winc-matlab 0.4.0')
+    runs-on: windows-2025
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Verify release inputs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'main moved' }
+          if (git tag -l cr.winc-matlab-v0.4.0) { throw 'Release tag already exists' }
+          git diff --exit-code 06870a914ba0da5946d8acdb69f8c9c12a804d34 HEAD -- plugins/matlab
+          if ($LASTEXITCODE) { throw 'Plugin changed since the build' }
+          $zip = "$env:RUNNER_TEMP\winc.zip"
+          Invoke-WebRequest 'https://github.com/DEEIX-AI/Winc/releases/download/v0.4.0/Winc-0.4.0-windows-x64-portable.zip' -OutFile $zip
+          if ((Get-FileHash $zip).Hash -ne '04b994681547079e4b1af0cb527ea6e828e75900c58a777a395e724e471e2ada') { throw 'Winc checksum' }
+          Expand-Archive $zip "$env:RUNNER_TEMP\winc"
+          $winc = (Get-ChildItem "$env:RUNNER_TEMP\winc" -Recurse -Filter winc.exe | Select-Object -First 1).FullName
+          & $winc plugin check plugins/matlab | Out-String
+          if ($LASTEXITCODE) { throw 'Winc check failed' }
+          "WINC=$winc" >> $env:GITHUB_ENV
+          npm.cmd install --prefix "$env:RUNNER_TEMP\tools" --ignore-scripts --no-audit --no-fund winc-wp@0.1.13
+          $wp = "$env:RUNNER_TEMP\tools\node_modules\@niox1337\winc-wp-win32-x64\bin\wp.exe"
+          if ((Get-FileHash $wp).Hash -ne '45e29eac95980234ec1dd83e2132c29d2f0421658df077a4a268758d3c702f28') { throw 'wp checksum' }
+          "WP=$wp" >> $env:GITHUB_ENV
+      - name: Release verified GitHub Actions binaries and importable plugin ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = "$env:RUNNER_TEMP\binaries"
+          gh run download 53116336496 -n windows-launchers -D $dir
+          if ($LASTEXITCODE) { throw 'Missing build' }
+          if ((Get-FileHash "$dir\windows-x64.exe").Hash -ne '34c178338973dc9068b290c88b97dbfb3f30c1bec1d6a2e33101a1137fbccfe6') { throw 'x64 checksum' }
+          if ((Get-FileHash "$dir\windows-arm64.exe").Hash -ne 'b533be1a9eea2dc8e2a7021927035a550dd08a45bec2d5f7980ae5f29b6a8f5d') { throw 'ARM64 checksum' }
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          & $env:WP release plugins/matlab --version 0.4.0 --artifacts $dir --winc $env:WINC --yes
+          if ($LASTEXITCODE) { throw 'wp release failed' }
+          $zip = "$env:RUNNER_TEMP\winc-matlab-0.4.0.zip"
+          & $env:WINC plugin pack plugins/matlab -o $zip | Out-String
+          if ($LASTEXITCODE) { throw 'Winc packaging failed' }
+          gh release upload cr.winc-matlab-v0.4.0 $zip
